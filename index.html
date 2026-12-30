@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nav Bharath Handloom - Price Calculator</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:Arial,sans-serif;font-size:20px;margin:0;padding:16px;background:#fff;color:#111}
+  .wrap{max-width:900px;margin:0 auto}
+  h1{font-size:30px;margin:0 0 4px} h2{font-size:24px;margin:24px 0 8px}
+  .shop{color:#555;margin-bottom:12px}
+  .help{background:#fff8dc;border:2px solid #e0b000;border-radius:12px;padding:12px 16px;margin-bottom:16px;line-height:1.6}
+  label{display:block;font-weight:bold;margin:10px 0 4px}
+  input{width:100%;font-size:22px;padding:12px;border:2px solid #777;border-radius:10px}
+  .row{display:grid;grid-template-columns:3fr 2fr 1fr;gap:12px}
+  button{font-size:22px;font-weight:bold;padding:14px 18px;border:2px solid #0b5cad;border-radius:10px;background:#0b5cad;color:#fff;cursor:pointer;min-height:56px}
+  button.red{background:#fff;color:#b00020;border-color:#b00020}
+  .add{width:100%;margin-top:14px}
+  .msg{margin-top:10px;font-weight:bold;min-height:1.4em} .ok{color:#0a7a2f} .err{color:#b00020}
+  table.list{width:100%;border-collapse:collapse} .list th,.list td{border:1px solid #999;padding:8px;font-size:18px}
+  .list th{background:#eef4fb} .r{text-align:right} .c{text-align:center}
+  .total{font-size:30px;font-weight:bold;margin:14px 0}
+  .actions{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
+  .cust{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:640px){.row,.cust{grid-template-columns:1fr}}
+
+  .bill{border:2px solid #1a73c8;border-radius:8px;padding:10px;color:#0b4f9e;margin-top:16px;background:#fff}
+  .bill .top{display:flex;justify-content:space-between;font-weight:bold;font-size:13px;flex-wrap:wrap}
+  .bill h3{text-align:center;margin:4px 0;font-size:28px;font-style:italic}
+  .bill .addr{text-align:center;font-weight:bold;font-size:14px;border-bottom:2px solid #1a73c8;padding-bottom:6px}
+  .bill .meta{display:flex;justify-content:space-between;margin-top:8px;font-size:14px;flex-wrap:wrap}
+  .bill table{width:100%;border-collapse:collapse;margin-top:8px}
+  .bill th,.bill td{border:1px solid #1a73c8;padding:5px 6px;font-size:14px}
+  .bill .tot td{font-weight:bold} .bill .lbl{text-align:right}
+  .bill .words{margin-top:8px;font-size:14px}
+  .bill .foot{display:flex;justify-content:space-between;margin-top:14px;font-size:13px}
+  @media print{
+    body{padding:0} .wrap>*:not(#billArea){display:none!important}
+    .bill{margin:0;border-width:2px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧮 Price Calculator &amp; Bill</h1>
+  <div class="shop">Nav Bharath Handloom Emporium</div>
+  <div class="help">
+    <b>Step 1:</b> Type the product name, the price and the quantity, then press <b>Add product</b>.<br>
+    <b>Step 2:</b> Each price is reduced by 5% to get the Rate (100 → 95). Add as many products as you want.<br>
+    <b>Step 3:</b> CGST 2.5% + SGST 2.5% are added at the end. Press <b>Print Bill</b>.
+  </div>
+
+  <form id="addForm" autocomplete="off">
+    <div class="row">
+      <div><label for="name">Product name</label><input id="name" placeholder="Type product, e.g. Bedsheet"></div>
+      <div><label for="price">Price with GST (Rs.)</label><input id="price" type="number" inputmode="decimal" min="0" step="any" placeholder="Type price"></div>
+      <div><label for="qty">Qty</label><input id="qty" type="number" inputmode="numeric" min="1" step="1" value="1"></div>
+    </div>
+    <button class="add" type="submit">➕ Add product</button>
+    <div id="msg" class="msg"></div>
+  </form>
+
+  <div id="listArea"></div>
+
+  <div id="billSection" hidden>
+    <h2>Bill details</h2>
+    <div class="cust">
+      <div><label for="billNo">Bill No.</label><input id="billNo" value="58"></div>
+      <div><label for="billDate">Date</label><input id="billDate" type="date"></div>
+      <div><label for="cName">Customer name</label><input id="cName"></div>
+      <div><label for="cCell">Cell</label><input id="cCell" inputmode="tel"></div>
+    </div>
+    <label for="cAddr">Address</label><input id="cAddr">
+    <div class="total" id="grand"></div>
+    <div class="actions"><button type="button" id="printBtn">🖨 Print Bill</button></div>
+  </div>
+  <div id="billArea"></div>
+</div>
+
+<script>
+const SHOP = {
+  name: "Nav Bharath Handloom Emporium", gstin: "37ALYPP1110H2ZW", cell: "8179777299",
+  address: "Shop No. 1, UTC Complex, Near Kanakamahal, Subedarpet Road, Nellore - 524001"
+};
+const GST = 5, CGST = GST / 2, SGST = GST / 2, DEFAULT_HSN = "6302";
+const HSN = {
+  "handloom blanket":"6301","woollen blanket":"6301","blanket":"6301","door mat":"5703","mat":"5703",
+  "lungi (cotton)":"5208","lungi":"5208","bed sheet (single)":"6302","bedsheet":"6302","bed sheet":"6302",
+  "double cot bedsheet":"6302","king size bedsheet":"6302","solapur bedsheet":"6302","pancha":"5208",
+  "door curtain":"6303","window curtain":"6303","curtain":"6303","bath towel":"6302","hand towel":"6302",
+  "towel":"6302","pillow cover":"6302","table cloth":"6302","dhoti":"5208",
+  "handloom towel (thundu)":"6302","curtain cloth (per metre)":"6303"
+};
+const $ = id => document.getElementById(id);
+const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+const fmt = n => n.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const ONES = ["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+const TENS = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+function below1000(n) {
+  const p = [];
+  if (n >= 100) { p.push(ONES[Math.floor(n / 100)] + " Hundred"); n %= 100; }
+  if (n >= 20) p.push(TENS[Math.floor(n / 10)] + (n % 10 ? " " + ONES[n % 10] : ""));
+  else if (n > 0) p.push(ONES[n]);
+  return p.join(" ");
+}
+function inWords(amount) {
+  const total = Math.round(amount * 100);
+  let n = Math.floor(total / 100); const paise = total % 100; const p = [];
+  for (const [d, l] of [[1e7,"Crore"],[1e5,"Lakh"],[1000,"Thousand"]]) {
+    if (n >= d) { p.push(below1000(Math.floor(n / d)) + " " + l); n %= d; }
+  }
+  if (n) p.push(below1000(n));
+  return "Rupees " + (p.join(" ") || "Zero") + (paise ? " and " + below1000(paise) + " Paise" : "") + " Only";
+}
+
+// Shop rule: Rate = price less 5%; CGST and SGST are each 2.5% of the entered price, so total = price.
+function makeBill(cart) {
+  const gross = r2(cart.reduce((s, i) => s + i.price * i.qty, 0));
+  const taxable = r2(cart.reduce((s, i) => s + i.amount, 0));
+  const cgst = r2(gross * CGST / 100), sgst = r2(gross * SGST / 100);
+  const sub = taxable + cgst + sgst, total = Math.round(sub);
+  return {taxable, cgst, sgst, roundOff: r2(total - sub), total};
+}
+
+let cart = JSON.parse(localStorage.getItem("navbharath_cart") || "[]");
+const save = () => localStorage.setItem("navbharath_cart", JSON.stringify(cart));
+
+function say(text, ok) { $("msg").className = "msg " + (ok ? "ok" : "err"); $("msg").textContent = text; }
+
+$("addForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = $("name").value.trim().replace(/\s+/g, " ");
+  const price = parseFloat($("price").value);
+  const qty = parseInt($("qty").value, 10) || 1;
+  if (!name) return say("Please type the product name.", false);
+  if (!(price > 0)) return say("Please enter the price.", false);
+  const rate = r2(price * (1 - GST / 100));
+  cart.push({name, hsn: HSN[name.toLowerCase()] || DEFAULT_HSN, price: r2(price), qty, rate, amount: r2(rate * qty)});
+  save();
+  say(`Added ${name}: ${fmt(price)} → less 5% ${fmt(rate)} × ${qty} = Rs. ${fmt(rate * qty)}`, true);
+  $("name").value = ""; $("price").value = ""; $("qty").value = 1; $("name").focus();
+  render();
+});
+
+function removeItem(i) { cart.splice(i, 1); save(); render(); }
+function clearAll() { if (confirm("Remove all products?")) { cart = []; save(); render(); } }
+
+function render() {
+  const has = cart.length > 0;
+  $("billSection").hidden = !has;
+  if (!has) { $("listArea").innerHTML = '<p class="msg">No products yet. Add one above.</p>'; $("billArea").innerHTML = ""; return; }
+  $("listArea").innerHTML = `<h2>Products</h2><table class="list"><tr><th>S.No</th><th>Particulars</th><th>HSN</th>
+    <th>Price</th><th>Qty</th><th>Rate (less 5%)</th><th>Amount</th><th></th></tr>` +
+    cart.map((it, i) => `<tr><td class="c">${i + 1}</td><td>${esc(it.name)}</td><td class="c">${it.hsn}</td>
+      <td class="r">${fmt(it.price)}</td><td class="c">${it.qty}</td><td class="r">${fmt(it.rate)}</td><td class="r">${fmt(it.amount)}</td>
+      <td><button type="button" class="red" onclick="removeItem(${i})">🗑</button></td></tr>`).join("") +
+    `</table><div class="actions"><button type="button" class="red" onclick="clearAll()">🧹 Clear all</button></div>`;
+  renderBill();
+}
+
+function renderBill() {
+  if (!cart.length) return;
+  const b = makeBill(cart);
+  $("grand").textContent = "GRAND TOTAL: Rs. " + fmt(b.total);
+  const d = $("billDate").value ? $("billDate").value.split("-").reverse().join("-") : "";
+  const rows = cart.map((it, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${esc(it.name)}</td>
+    <td style="text-align:center">${it.hsn}</td><td style="text-align:center">${it.qty}</td>
+    <td style="text-align:right">${fmt(it.rate)}</td><td style="text-align:right">${fmt(it.amount)}</td></tr>`).join("");
+  const line = (l, v) => `<tr class="tot"><td colspan="5" class="lbl">${l}</td><td style="text-align:right">${v}</td></tr>`;
+  $("billArea").innerHTML = `<div class="bill">
+    <div class="top"><span>GSTIN : ${SHOP.gstin}</span><span>TAX INVOICE / CASH BILL</span><span>Cell : ${SHOP.cell}</span></div>
+    <h3>${SHOP.name}</h3><div class="addr">${SHOP.address}</div>
+    <div class="meta"><span>No. <b style="color:#c0392b">${esc($("billNo").value)}</b></span><span>Date: ${d}</span></div>
+    <div class="meta"><span>Name: ${esc($("cName").value)}</span></div>
+    <div class="meta"><span>Address: ${esc($("cAddr").value)}</span><span>Cell: ${esc($("cCell").value)}</span></div>
+    <table><tr><th>S.No</th><th>PARTICULARS</th><th>HSN CODE</th><th>QTY</th><th>RATE</th><th>Amount Rs.</th></tr>${rows}
+    ${line("Taxable Amount", fmt(b.taxable))}${line("Add : CGST " + CGST + "%", fmt(b.cgst))}${line("Add : SGST " + SGST + "%", fmt(b.sgst))}
+    ${line("Round Off", (b.roundOff >= 0 ? "+" : "") + b.roundOff.toFixed(2))}${line("TOTAL", fmt(b.total))}</table>
+    <div class="words"><b>Rupees of (In words) :</b> ${inWords(b.total)}</div>
+    <div class="foot"><span><b>TERMS &amp; CONDITIONS :</b><br><i>Goods once sold will not be returned. No Guaranty.</i></span>
+    <span style="text-align:right"><b>For ${SHOP.name}</b><br><br>Authorised Signatory</span></div></div>`;
+}
+
+["billNo","billDate","cName","cCell","cAddr"].forEach(id => $(id).addEventListener("input", renderBill));
+$("printBtn").addEventListener("click", () => window.print());
+$("billDate").value = new Date().toISOString().slice(0, 10);
+render();
+</script>
+</body>
+</html>
